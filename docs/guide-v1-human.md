@@ -24,7 +24,7 @@
 | **1.20.1 大整合包（16 / 24 GB 内存，求稳省事）** | 全屏改 **2K (`2560×1600`)** + **8 GB 科学内存参数** + 改掉地图卡顿坑 | BMC4 自带光影 **116–119 帧**，卡顿几乎清零 |
 | **1.20.1 大整合包（想要原生 3.5K 清晰度，不碰任何闭源插件）** | 保持 **3.5K** + 开源 **`RenderScale`（Mac GL 4.1 补丁版）** 或 **`GGTU`（只开空间超分、关假帧插帧）** | BMC4 自带光影从 68 帧飙到 **95–99 帧（+45%）**，文字/背包 100% 3.5K 锐利 |
 | **1.20.1 大整合包（发烧友冲极限帧率 / 免改直跑 `Photon` & `Derivative`）** | 进阶可选（见「第六节」风险提示）：**`GLA 1.3.0`** + `RenderScale` | BMC4 原生 3.5K 飙到 **117–118 帧（+72%）**，接近跑满 120 Hz 屏 |
-| **1.16.5 / 1.12.2 / 1.7.10 老整合包** | 看「第七节」社区指路（注：老版本尚未做本机实测） | 避开转译损耗和 OptiFine 兼容坑 |
+| **1.12.2 / 1.16.5 / 1.7.10 老整合包** | 看「第七节」（含 1.12.2 `Cleanroom` & `RLCraft` 本机实测排雷 + 1.16.5 上游核查） | 纯净 1.12.2 `Cleanroom` 2560×1440 **340 帧**；避开 RLCraft 5 重闪退坑与 macOS 27 `LWJGL 2` 黑屏坑 |
 
 > **先说老实话（硬件边界）**：实测机是 48 GB M5 Pro。如果你是 **16/24 GB 内存、M1–M4 基础款，或无风扇 MacBook Air**，绝对帧率会按显卡算力打折，Air 长玩还会发热降频；但下面这些**避坑项、8 GB 内存参数、超分提速比例和 120 Hz 限帧规律**所有苹果芯片 Mac 通用。
 
@@ -75,8 +75,9 @@
      - **路线 ①：`GGTU`（`ForgeGGTU 1.2.5` / Fabric `GGTU 5.2.5`，下载即用、零编译门槛）**（纯 Java + GLSL，零原生闭源库）
        - 配置要点：选 **空间超分 `CLASSIC`（`MEASU+MCAS`）**，缩放设 **74%**，**一定把假帧插帧关掉（`frameGenMode = OFF`）**。
        - 实测均帧 **94.0 / 96.1 FPS（+40%）**，大卡顿减少 **97%**，乌托邦 3.5K 实玩同样非常顺滑。
-     - **路线 ②：开源 `RenderScale` + 纯 Mac GL 4.1 补丁（9 行修复，帧率更高）**（已给上游提 PR：[Zolo101/RenderScale#128](https://github.com/Zolo101/RenderScale/pull/128)，补丁见本仓 [renderscale-gl41.patch](../patches/renderscale-gl41.patch)）
-       - 实测均帧 **98.3 / 99.7 FPS（+45%）**，1% 最低帧 **47.5 / 48.9（+50%）**，大长帧仅 1–4 次（>50ms 为 **0 次**）。1:1 像素对比树叶和砖块边缘锐利接近原生 3.5K！
+     - **路线 ②：开源 `RenderScale` + 纯 Mac GL 4.1 补丁（9 行修复，Forge + Fabric 双端实测通过，帧率更高）**（已给上游提 PR：[Zolo101/RenderScale#128](https://github.com/Zolo101/RenderScale/pull/128)，补丁见本仓 [renderscale-gl41.patch](../patches/renderscale-gl41.patch)）
+       - **Forge 端实测（BMC4 3.5K + Complementary）**：均帧 **98.3 / 99.7 FPS（+44.5%）**，1% 最低帧 **47.5 / 48.9（+49.5%）**，大长帧仅 1–4 次（>50ms 为 **0 次**）。
+       - **Fabric 端实测（乌托邦 3.5K + Unbound & Euphoria 重光影）**：去程 **66.5 → 98.1 FPS（+47.6%）**、回程 **53.9 → 79.2 FPS（+47.0%）**、转头 **55.1 → 82.1 FPS（+49.1%）**，回程 >33ms 长帧从 **332 次骤降到 3 次（-99.1%）**！1:1 像素核验画面锐利、文字/HUD 100% 原生 3.5K。
        - *(前置与现状提醒：需要同时装前置模组 **`Cloth Config API`**，Fabric 1.20.1 需加载器 `>= 0.19.2`。原版 `2.0.0-beta.1/beta.2` 在 Mac 原生驱动下会报错退回模糊拉伸，等上游合并 PR #128 发新版后即可直下；不想自己编译的普通玩家先用上面的路线 ① `GGTU`。)*
 
 ### 第 3 步：Mac 选光影 10 秒排雷（不进游戏就知道能不能跑）
@@ -118,6 +119,7 @@ unzip -l 你的光影包.zip | grep -E '\.csh$'
 | **Better MC [BMC4]** | 同上 + **开源 `RenderScale` GL4.1 补丁** | **3456×2234** | **98–100** | **48–49** | **纯开源零闭源首选**，3.5K 锐利近百帧 |
 | **Better MC [BMC4]** | 同上 + **`GGTU` 空间超分（关插帧）** | **3456×2234** | **94–96** | 42–44 | 零闭源、免打补丁即用 |
 | **Better MC [BMC4]** | 同上 + 进阶 **`GLA` + `RenderScale`** | **3456×2234** | **117–118** | **57–62** | 进阶极限档，近满 120 Hz |
+| **乌托邦探险之旅** | 自带 `Unbound + Euphoria` + **开源 `RenderScale` Fabric GL4.1 补丁** | **3456×2234** | **98 / 79** | **48 / 40** | 零闭源纯 GL4.1，均帧 +47%，回程长帧 **-99%** |
 | **乌托邦探险之旅** | `Derivative-MacGL41` + `GGTU` + Java 21 分代 ZGC 8G | **3456×2234** | **95 / 76** | 40 / 35 | 纯原生实玩验收通过，GC 卡顿 0 ms |
 | **乌托邦探险之旅** | 进阶 `GLA` 直跑原版 `Derivative` / `Photon 1.2a` | 2560×1600 | **116 / 108** | 51 / 47 | 免改光影百帧直跑 |
 | **落幕曲** | 自带 `Reimagined r2.0.3` | 2K / 3.5K | **111*** / 74 | 75 / 37 | 2K 极顺，3.5K 建议配超分 |
@@ -138,13 +140,15 @@ unzip -l 你的光影包.zip | grep -E '\.csh$'
 
 ---
 
-## 七、老版本整合包（1.16.5 / 1.12.2 / 1.7.10）社区指路
+## 七、老版本整合包（1.12.2 实测排雷 + 1.16.5 / 1.7.10 上游核查）
 
-> 本节整理自社区公开方案，**尚未在本机实测**，动配置前先备份存档。
-
-- **1.16.5**：强制选 **ARM64 Java 8 或 11**；Fabric 用 `Sodium + Lithium + Starlight`，Forge 用 `Embeddium + FerriteCore`；**别装 OptiFine**。
-- **1.12.2**：稳妥路线用 `x86_64 Java 8 (Rosetta 2)` + `VintageFix + MixinBooter`（别和 OptiFine/FoamFix 混装）；进阶折腾可看 **`Cleanroom` + ARM64 Java 17/21 + `Celeritas`**。
-- **1.7.10（如 GTNH）**：用 **`LWJGL3ify`** + ARM64 Java 17/21 + **`Angelica`**，摆脱古老的 LWJGL 2。
+- **1.12.2【本机 M5 Pro 已实测】**：
+  - **纯净 / 现代兼容 1.12.2 → 直接用 `Cleanroom 0.7.21-alpha` + `Fugue` + `Scalar` + 原生 ARM64 Java 25**：实测 **10.35 秒**冷启动直接进世界，原生 Retina 2x 渲染（`2560×1440`）无光影稳态 **340.8 FPS**（1% Low **174.9 FPS**，长帧 0 次），整机功耗仅 **37.5 W**，彻底告别 Rosetta 2 与老驱动闪退。（注：`Celeritas` 作者不发官方预编译 JAR，`GGTU`/`RenderScale`/`GLA` 三大超分均不支持 1.12.2。）
+  - **重度老魔改包（如 `RLCraft 2.9.3` 187 模组）→ 别瞎折腾 `Cleanroom`，稳妥走 Rosetta 2 Java 8**：
+    - 实测在 `Cleanroom 0.7.21-alpha + Java 25` 下连闯 4 关（补 `Scalar`、老 `Forgelin` 换 `Forgelin-Continuous`、排 `Bloodmoon` / `Fugue #138`、排 `Phosphor`）后，最终卡死在核心建筑模组 `RecurrentComplex` 的 Java 25 字节码校验崩溃（`ClassFormatError`），无法原汁原味运行。
+    - 走 **Rosetta 2 + x86_64 Java 8 + Forge 2860** 可 0 改模组一次启通 187 模组至主菜单（58.9 秒）；**但注意两个必看避坑**：① RLCraft 官方明确**严禁装 `VanillaFix` 和 `BetterFPS`**（网传二手教程常误推）；② 原版古老 `lwjgl-2.9.2` 在 macOS 27 上若启动时直接设非默认窗口或强制全屏，极易丢 OpenGL 上下文报 `glGenLists returned 0` 崩，建议用带社区修补 LWJGL 2 的 **Prism Launcher**，或默认窗口进游戏后再调。*(注：受 `lwjgl-2.9.2` 窗口上下文崩溃限制，暂未测得 Rosetta 与 Cleanroom 的同世界游戏内帧率直接差值。)*
+- **1.16.5【上游一手核查，待本机实测】**：用支持自动替换 ARM64 LWJGL 3.3 的启动器（Prism / 新版 HMCL）+ 原生 **ARM64 Java 8/11** 摆脱 Rosetta；Forge 用 `Embeddium + Oculus + ModernFix + FerriteCore`，Fabric 用 `Sodium + Iris + Lithium + FerriteCore`，且 **`GGTU` 官方原生支持 1.16.5**（可跑 3.5K 真超分）；**别装 OptiFine**。
+- **1.7.10（如 GTNH）【上游一手核查，待本机实测】**：用 **`LWJGL3ify`** + ARM64 Java 17/21 + **`Angelica`**（已合并 SDL GPU / KosmicKrisp macOS Vulkan 支持）。
 
 ---
 

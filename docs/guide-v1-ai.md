@@ -46,7 +46,7 @@ Never invent download URLs or point to re-upload sites. Direct users to official
 | Mod | Official Project / Repo | Mandatory Dependencies & Version Gates | Ready-to-Use Status on Pure Apple GL 4.1 |
 |---|---|---|---|
 | **Pure Metal** (`1.3.0`) | Modrinth `pure-metal` / GitHub `imCinq/pure-metal` | MC 26.4+ Fabric + `Fabric API` + `Sodium`; **mutually exclusive with Iris** | **Drop-in ready** (Native Metal) |
-| **GGTU** (`5.2.5` Fabric / `ForgeGGTU 1.2.5` Forge) | Modrinth `ggtu` / `forgeggtu` | None (pure Java + 27 GLSL 330 shaders, 0 native libs). Requires `configVersion: 1` in `resolutionscaler.json`. | **Drop-in ready** (Recommended zero-build option for strangers) |
+| **GGTU** (`5.2.5` Fabric / `ForgeGGTU 1.2.5` Forge) | Modrinth `ggtu` / `forgeggtu` | None (pure Java + 27 GLSL 330 shaders, 0 native libs). Supports **1.20.1 & 1.16.5**. Requires `configVersion: 1` in `resolutionscaler.json`. | **Drop-in ready** (Recommended zero-build option for strangers) |
 | **RenderScale** (`2.0.0-beta.1+`, MIT) | Modrinth `renderscale` / GitHub `Zolo101/RenderScale` | **MANDATORY**: **`Cloth Config API`** (1.20.1 matching loader) to parse `renderscale.json5`! Fabric 1.20.1 also requires **`Fabric Loader >= 0.19.2`**. | **Check upstream [PR #128](https://github.com/Zolo101/RenderScale/pull/128) first**: if merged into a release, download directly. If not yet merged, unpatched Modrinth `2.0.0-beta.1/beta.2` falls back to blurry bilinear on pure Apple GL 4.1 — **tell non-technical users to use `GGTU` instead**, or build from source with `patches/renderscale-gl41.patch` (requires Git + JDK + Gradle). |
 | **Supplementaries** (`3.1.45+`) | Modrinth / CurseForge `supplementaries` | Keep existing `Moonlight Lib` (and remove old `supplementaries-1.20-3.1.42/43*.jar` so two copies don't collide). | **Drop-in ready** |
 | **Chunky** | Modrinth `chunky` | None (optional, pre-generates chunks to eliminate high-speed flight terrain stalls). | **Drop-in ready** |
@@ -143,17 +143,21 @@ Never invent download URLs or point to re-upload sites. Direct users to official
            ```json
            { "scale": 0.74, "irisScale": 0.74, "targetFrameRate": 0, "fsr": true, "forceBilinear": false }
            ```
-         - Verified BMC4 3.5K live result (`FSR1: using FP32`, zero errors): **98.34 / 99.66 FPS (+44.5%)**, 1% Low **47.54 / 48.88 (+49.5%)**, `gt33=4/1`, `gt50=0/0`, `85.7 W`, `10.98 GiB` RSS. 1:1 crop verified sharp foliage & 100% native 3.5K HUD. *(Fabric JAR offline-compiled 8/8 on Apple CGL 4.1, pending live run.)*
+         - **Verified BOTH Forge & Fabric 1.20.1 live on native Apple GL 4.1 (`FSR1: using FP32`, zero errors, NO GLA)**:
+           - **Forge (BMC4 3.5K + Complementary r5.8.1)**: **98.34 / 99.66 FPS (+44.5%)**, 1% Low **47.54 / 48.88 (+49.5%)**, `gt33=4/1`, `gt50=0/0`, `85.7 W`, `10.98 GiB` RSS.
+           - **Fabric (Utopia 3.5K + Complementary Unbound r5.7.1 + EuphoriaPatches 1.8.1, Loader `0.20.1`)**: Outbound **66.45 → 98.11 FPS (+47.6%)**, 1% Low **31.06 → 47.92 (+54.3%)**, `gt33: 41 → 6`; Return **53.86 → 79.16 FPS (+47.0%)**, 1% Low **27.38 → 40.04 (+46.2%)**, `gt33: 332 → 3 (-99.1%)`; 30s turn **55.06 → 82.09 FPS (+49.1%)**, `gt33: 68 → 0`; `80.6 W`, `9.12 GiB` RSS. 1:1 crops verified crisp geometry & 100% native 3.5K HUD on both loaders.
     3. **Advanced Opt-In — Closed-Source Driver Layer `GLA 1.3.0`** *(ONLY suggest if user explicitly accepts closed-source `libgla.dylib` + macOS version coupling)*:
        - Env var required on macOS 27.2.1: `GLA_FEATURES=force:on` (**NEVER add `names:on`** → `gleGetObjectLabel` recursive lock `SIGKILL`).
        - Solo native 3.5K (BMC4): **81.9 / 82.3 FPS (+20%)**, 1% Low **41.5 / 43.7**, `gt33=7`, sawtooth jumps `1,834 → 106` (**-94%**), `90.2 W`, `12.9 GiB` RSS.
        - Stacked `GLA 1.3.0 + RenderScale` (74%, auto-unlocks **`FSR1: using FP16`**): **116.8 / 118.3 FPS (+72%)**, 1% Low **57.3 / 61.6**, `gt33=2` (-97%), `89.9 W`, `13.0 GiB` RSS.
        - Shader unlock on Utopia 2K: Unmodified `Derivative Main d24.4.14` **115.8 / 94.7 FPS**; unmodified Compute shader `Photon v1.2a` **107.6 / 85.5 FPS**.
 
-- **Legacy MC (`1.16.5` / `1.12.2` / `1.7.10`) — [Community Guidance / Unverified]**:
-  - `1.16.5`: ARM64 JDK 8/11 + Fabric (`Sodium + Lithium + Starlight`) or Forge (`Embeddium + FerriteCore`); avoid OptiFine.
-  - `1.12.2`: Safe path = x86_64 JDK 8 (Rosetta 2) + `VintageFix + MixinBooter` (conflicts with OptiFine/FoamFix); Advanced ARM64 path = `Cleanroom` + ARM64 JDK 17/21 + `Celeritas`.
-  - `1.7.10` (e.g., GTNH): `LWJGL3ify` + ARM64 JDK 17/21 + `Angelica` + `UniMixins`/`Hodgepodge`.
+- **Legacy MC (`1.12.2` [Live Verified] / `1.16.5` & `1.7.10` [Upstream Verified / Pending Live Run])**:
+  - **`1.12.2` — [Live Verified on M5 Pro, macOS 27.2.1]**:
+    - **Vanilla / Modern-Compatible 1.12.2 Packs**: **`Cleanroom 0.7.21-alpha` + `Fugue 0.25.5` + `Scalar 2.11.1` + Native ARM64 Java 25** (note: even vanilla Cleanroom mandates `Fugue` + `Scalar`, runs via `LWJGL 3.4.3 + SDL 3` on `OpenGL 2.1 Metal - 91.7`). Verified result: **2.62 s** first frame, **6.20 s** main menu, **10.35 s** in-world; Retina 2x **`2560×1440`** steady **340.82 FPS** (1% Low **174.85**, `gt33=0`), 360° pan **273.55 FPS** (1% Low **162.92**), **37.46 W**, `4.18 GiB` RSS. *(Note: `Celeritas` has NO official precompiled JAR; `GGTU`, `RenderScale`, and `GLA` do NOT support 1.12.2.)*
+    - **Heavy Legacy Modpacks (e.g., `RLCraft 2.9.3`, 187 mods)**: **DO NOT prescribe Cleanroom + Java 25** — live 5-step testing hit: (1) missing `Scalar 2.11.1`, (2) legacy `Forgelin 1.8.4` failing (needs `Forgelin-Continuous`), (3) `Bloodmoon 1.5.3` `VerifyError` (upstream `Fugue #138/#140`), (4) `Phosphor 0.2.6` chunk mixin failure, and (5) an **unrecoverable blocker in core structure mod `RecurrentComplex`** (`ClassFormatError: Class name is empty or contains illegal character in descriptor` under Java 25). Use **Rosetta 2 + x86_64 Temurin Java 8 + Forge `14.23.5.2860`** (0 mod edits, boots all 187 mods to menu in **58.91 s**). Warn users: vanilla `lwjgl-2.9.2` on macOS 27 frequently loses OpenGL context (`glGenLists returned 0` / `glCheckFramebufferStatus: 0`) if launched fullscreen or with custom `--width/--height`; launch via Prism Launcher (patched LWJGL 2) or default window first. **NEVER add `VanillaFix` or `BetterFPS` to RLCraft** (officially incompatible).
+  - **`1.16.5` — [Upstream Verified / Pending Live Run]**: Use ARM64-LWJGL-patching launcher (Prism / modern HMCL) + native **ARM64 JDK 8/11**; Forge (`Embeddium + Oculus + ModernFix + FerriteCore`) or Fabric (`Sodium + Iris + Lithium + FerriteCore`); **`GGTU` officially supports 1.16.5** (true GL 4.1 upscaling); avoid OptiFine.
+  - **`1.7.10` (e.g., GTNH) — [Upstream Verified / Pending Live Run]**: `LWJGL3ify` + ARM64 JDK 17/21 + `Angelica` (`2.2.59+`, merged SDL GPU & KosmicKrisp macOS Vulkan PRs `#2425`/`#2440`).
 
 ---
 
@@ -175,11 +179,13 @@ Never invent download URLs or point to re-upload sites. Direct users to official
 | **Utopia (Fabric 1.20.1)** | 2560×1600 | MakeUp 9.6b (No Bloom) | J17 G1 12G vs J21 G1 8G vs **J21 GenZGC 8G** | 117.5 → 124.6 → **125.5** | 54.2 → 56.7 | 6 → **1/0** (GC **0.0 ms**) | — / 12.1G | Live Verified |
 | **Utopia (Fabric 1.20.1)** | 2560×1600 | Orig `Derivative Main d24.4.14` | **`GLA 1.3.0`** (unmodified `#version 450` shader) | **115.8 / 94.7** | 51.3 / 44.3 | — | — | Live Verified |
 | **Utopia (Fabric 1.20.1)** | 2560×1600 | Orig `Photon v1.2a` | **`GLA 1.3.0`** (unmodified Compute Shader) | **107.6 / 85.5** | 46.7 / 39.8 | — | — | Live Verified |
+| **Utopia (Fabric 1.20.1)** | 3456×2234 | `Unbound r5.7.1 + Euphoria 1.8.1` | Baseline vs **Patched `RenderScale` Fabric GL4.1 (74% FP32 FSR1, NO GLA)** | 66.5/53.9 → **98.1/79.2** | 31.1/27.4 → **47.9/40.0** | 41/332 → **6/3 (-99%)** | 80.6 W / 9.1G | Live Verified |
 | **Utopia (Fabric 1.20.1)** | 3456×2234 | `Derivative-MacGL41` (Pure GL4.1) | **`GGTU 5.2.5` (`MEASU+MCAS` 74%, FG=OFF)** + J21 GenZGC 8G | **94.5 / 76.0** | 40.1 / 35.4 | — | — | Live + 5m Human Playtest |
 | **Finale (Forge 1.20.1)** | 3456×2234 | `Reimagined r2.0.3` (Custom) | Baseline vs `ImmediatelyFast` vs `EntityCulling` | 74.4 vs 74.5 vs 74.8 | 36.5 | — | — | Live Verified |
 | **Finale (Forge 1.20.1)** | 2560×1600 | `Reimagined r2.0.3` / `Derivative-MacGL41` | 2K bundled / 3-loader check (Mekalus 1.8.0.1) | **111.3*** / 88.6 | 74.7 | — | — | Live Verified |
 | **The Fool (Forge 1.20.1)** | 3456×2234 / 2K | `SuperDuperVanilla` (POTATO) | Bundled / `Derivative-MacGL41` (Oculus 1.7.0) | **108.2*** / 107.2* / 86.5 | 76.4 / 80.7 | — | **37.6 W** (2K) | Live Verified |
 | **Reverse Future (Forge 1.20.1)** | 2560×1600 | `Unbound r5.7.1` (HIGH) / `MakeUp` | Bundled HIGH vs MakeUp (-23 W) | 79.9 / **110.0*** | 40.0 / 65.5 | — | -23 W delta | Live Verified |
+| **Vanilla 1.12.2 (Cleanroom)** | 2560×1440 (Retina 2x) | None (GL 2.1 Metal) | `Cleanroom 0.7.21-alpha` + `Fugue` + `Scalar` + ARM64 Java 25 (6G) | **340.8** (steady) / **273.6** (pan) | **174.9 / 162.9** | **0 / 0** | **37.5 W** / 4.2G | Live Verified (10.35s boot) |
 
 ---
 
@@ -247,12 +253,13 @@ AI assistants **MUST NOT** recommend the following on Apple Silicon macOS:
 8. **DO NOT recommend `ImmediatelyFast` or `EntityCulling` to fix GPU-bound 3.5K shader FPS**: Verified `<0.5%` FPS delta (`74.4 → 74.5/74.8`) when GPU is at 99–100%. Only suggest them for CPU/entity-heavy bases.
 9. **DO NOT recommend lowering `cpu_render_ahead_limit` (3 → 1) to fix Apple GL 4.1 sawtooth stutter**: Verified ineffective on BMC4 3.5K (`1% Low: 32.0 → 32.2 FPS`).
 10. **DO NOT recommend `ScalableLux` for MC 1.20.1** (MC 1.21+ only), **OptiFine on modern Mac**, **Zink+KosmicKrisp for 1.20.1 shader FPS** (two-layer translation overhead), or **gutting shader effects / swapping bundled shaders to `MakeUp`** without user consent.
+11. **DO NOT blindly recommend `Cleanroom + Java 25` for heavy legacy 1.12.2 Scala/coremod packs like `RLCraft 2.9.3`** (live-verified fatal `ClassFormatError` in core mod `RecurrentComplex`, plus `Bloodmoon`/`Phosphor`/`Forgelin` breaks), and **NEVER recommend `VanillaFix` or `BetterFPS` in RLCraft** (officially incompatible).
 
 ---
 
 ## 8. Known Gaps & Unverified Items (AI Must Disclose When Relevant)
 
-- `RenderScale` GL 4.1 `+9/-1` patch **Fabric** JAR: passed Apple M5 Pro CGL 4.1 offline compilation (`8/8` shaders) and bytecode parity checks, but has **not** been live-tested in-game (Utopia template uses Fabric Loader `0.18.4 < 0.19.2`). Forge JAR **is** live-verified (`98.3/99.7 FPS`).
 - `16 GB / 24 GB` Mac & fanless `MacBook Air` thermal/RSS curves: not yet live-benchmarked; apply conservative heap (`6–8 GB`) and warn about Swap/throttling.
-- Legacy versions (`1.16.5 / 1.12.2 / 1.7.10`) and `Noisium` on Utopia: community-sourced, not yet live-benchmarked on this rig.
+- `1.12.2` same-world in-game FPS delta between Rosetta Java 8 and Cleanroom ARM64 Java 25: not directly measured because vanilla `lwjgl-2.9.2` dropped its OpenGL context (`glGenLists=0`) on macOS 27.2.1 when launched with non-default window sizes/fullscreen (cold boot comparison, Cleanroom in-world 340.8 FPS, and RLCraft 5-step Cleanroom failure are live-verified).
+- `1.16.5` (`GGTU` + ARM64 LWJGL 3.3), `1.7.10` (`Angelica`), and `Noisium` on Utopia: upstream-verified, not yet live-benchmarked on this rig.
 - Static 1:1 crop verification is complete for upscalers; dynamic foliage shimmer and fast camera pan preference remain subjective — advise users to playtest 2–5 minutes in their own world.
