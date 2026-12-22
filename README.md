@@ -1,0 +1,50 @@
+# Apple Silicon Mac Minecraft Java 实测调优指南
+
+面向 Apple Silicon Mac（M1–M5）玩家的 Minecraft Java 版实测调优指南与配套工具，覆盖 **MC 26.4+ 原生 Metal** 与 **1.20.1 / 1.21.1 重型整合包（BMC4、乌托邦探险之旅、落幕曲、愚者、逆转未来）**。
+
+所有核心建议均基于固定飞行路线、逐帧纳秒间隔、GC 日志与 JFR 采样实测，目标是在**尽量不降光影特效、保持 UI 100% 原生清晰**的前提下提升真实流畅度，并避开照抄 Windows 教程导致的 Mac 专属坑。
+
+---
+
+## 先选你的阅读入口
+
+- **普通玩家（3 分钟照抄作业）** → [**人看大白话版指南 (`docs/guide-v1-human.md`)**](docs/guide-v1-human.md)
+- **交给 AI 帮你一对一配参数** → [**AI 投喂完整数据版 (`docs/guide-v1-ai.md`)**](docs/guide-v1-ai.md)  
+  直接把这份文件上传或粘贴给 ChatGPT / Gemini / Claude，附上你的 Mac 芯片、内存大小、整合包与偏好，内置了“防 AI 推荐 Windows 毒参数”的实测黑名单。
+- **MC 26.4+ 原生 Metal 横评与原始帧时间** → [**26.4 M5 Pro 实测报告**](docs/bench/26.4-m5-pro/README.md)（[English](docs/bench/26.4-m5-pro/en.md) · [配置指南](docs/bench/26.4-m5-pro/guide.md)）
+
+---
+
+## 实测核心成果一览（M5 Pro 48 GB 参考）
+
+| 场景 | 优化前（默认） | 优化后（不降光影特效） | 核心手段 |
+|---|---:|---:|---|
+| **MC 26.4 原生 3.5K + 中档光影** | Iris 68.7 FPS | **120.0 FPS**（1% Low 90–93，~64 W） | `Pure Metal 1.3.0` 原生 Metal + 12 个日常模组 |
+| **BMC4 1.20.1 原生 3.5K + 自带光影（零闭源）** | 68.5 FPS（1% Low 32，长帧 64 次） | **98.3–99.7 FPS**（+45%，1% Low 48–49，>50ms 0 次） | 开源 `RenderScale` 9 行 Mac GL 4.1 补丁（74% 真 FSR1，UI 100% 原生） |
+| **BMC4 1.20.1 原生 3.5K（零闭源免打补丁）** | 68.5 FPS | **94.0–96.1 FPS**（+40%，长帧 -97%） | `GGTU` 空间超分 `MEASU+MCAS`（关闭插帧） |
+| **BMC4 1.20.1 2K + 8 GB 内存（主流 16/24 GB 档）** | 8G 默认 G1 长帧 17 次 | **115.6 FPS，长帧降为 3 次（-82%）** | 8 GB 调优 G1 参数（效果追平 12 GB 堆） |
+| **乌托邦 Fabric 1.20.1（8 GB 内存）** | J17 G1 最长 GC 35.5 ms | **125.5 FPS，最长 GC `0.0 ms`** | ARM64 Java 21 + 分代 ZGC（8 GB） |
+| **BMC4 Xaero 世界地图大卡顿** | >100 ms 卡顿 113 次 | **0 次**（30 分钟连飞验证） | 世界地图 `block_colors = 1` |
+| **进阶可选：`GLA 1.3.0`（含闭源底层库）** | 68.5 FPS | 单开 **82 FPS**（锯齿 -94%）/ 叠 `RenderScale` **117–118 FPS**；免改直跑原版 `Derivative` & `Photon` | 需知情接受闭源 `libgla.dylib` 与系统版本耦合，见指南第六节 |
+
+---
+
+## 仓库自带的开源小工具与补丁
+
+本仓库**不分发**任何游戏本体、整合包、第三方模组 JAR 或光影 ZIP，仅提供自研只读脚本、源码补丁与脱敏帧数据：
+
+- [**`patches/renderscale-gl41.patch`**](patches/renderscale-gl41.patch)：给 MIT 开源模组 `RenderScale` 的 9 行 OpenGL 4.1 修复补丁，已向上游提交 PR（[Zolo101/RenderScale#128](https://github.com/Zolo101/RenderScale/pull/128)），让 macOS 原生驱动可编译并运行 FP32 FSR1 而非退回模糊双线性拉伸。
+- [**`tools/shader_audit.py`**](tools/shader_audit.py)：只读巡检工具，不启动游戏即可离线扫描光影 `.zip` 是否含 `.csh` / `#version 430+` 并调用 macOS 原生 CGL 试编。
+- [**`tools/derivative_gl41.py`**](tools/derivative_gl41.py)：在本地将国创光影 `Derivative Main d24.4.14` 转为苹果原生 GL 4.1 可运行版本（需玩家自行提供原光影 ZIP，已通过 Iris / Oculus / Mekalus 三端实测）。
+- [**`docs/bench/26.4-m5-pro/replay.py`**](docs/bench/26.4-m5-pro/replay.py)：复算 `frames.csv.gz` 与 `endurance.csv.gz` 原始帧时间统计的校验脚本。
+
+---
+
+## 当前边界与限制
+
+- **单机实测边界**：全部实测数据来自一台 **MacBook Pro 16" M5 Pro（48 GB 统一内存，macOS 27.2.1，接电前台）**。16/24 GB 机型、M1–M4 基础款及无风扇 MacBook Air 的绝对帧率与温控降频会低于参考值，但避坑清单、8 GB 调优参数、超分提速比例与 120 Hz 限帧规律具有跨机型参考价值。
+- **尚未实机验证的部分**：`RenderScale` GL 4.1 补丁的 Fabric 端（已离线通过 M5 Pro CGL 4.1 8/8 编译，尚未进游戏实跑）；1.16.5 / 1.12.2 / 1.7.10 老版本章节整理自社区公开方案，尚未在本机实测。
+
+## 许可证
+
+本仓库原创代码、补丁与文档采用 [MIT License](LICENSE) 开源。所提及的第三方游戏、模组与光影版权归各自原作者所有。
