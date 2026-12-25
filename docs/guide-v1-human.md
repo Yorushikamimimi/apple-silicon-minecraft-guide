@@ -1,6 +1,11 @@
 # Apple Silicon Mac 玩《我的世界》实测调优指南（人看大白话版）
 
-> **懒人快捷通道**：不想自己慢慢对照参数？直接把同目录的 [**AI 投喂完整数据版 (`guide-v1-ai.md`)**](guide-v1-ai.md) 整份丢给 ChatGPT / Gemini / Claude，告诉它你的 **Mac 型号、内存大小、玩的整合包和想不想开光影**，让它直接给你开专属配置单（里面已经写死了“防 AI 乱抄 Windows 毒教程”的黑名单）。
+> **懒人快捷通道**：
+> 1. **3 秒先体检再动手**：拿到任意整合包（HMCL / Prism / Modrinth App 实例或 `.mrpack` / CurseForge `.zip`）或光影包，先在终端跑一行纯只读体检（绝不改文件、绝不碰账号）：
+>    ```bash
+>    python3 tools/mac_mc_doctor.py /path/to/你的实例或整合包 --cgl
+>    ```
+> 2. **交给 AI 一对一配参数**：把体检结果（加 `--json` 或 `--md`）连同同目录的 [**AI 投喂完整数据版 (`guide-v1-ai.md`)**](guide-v1-ai.md) 一起丢给 ChatGPT / Gemini / Claude，告诉它你的 **Mac 型号、内存大小、玩的整合包和想不想开光影**，让它直接给你开专属配置单（里面已经写死了“防 AI 乱抄 Windows 毒教程”的黑名单）。
 
 ---
 
@@ -80,21 +85,24 @@
        - **Fabric 端实测（乌托邦 3.5K + Unbound & Euphoria 重光影）**：去程 **66.5 → 98.1 FPS（+47.6%）**、回程 **53.9 → 79.2 FPS（+47.0%）**、转头 **55.1 → 82.1 FPS（+49.1%）**，回程 >33ms 长帧从 **332 次骤降到 3 次（-99.1%）**！1:1 像素核验画面锐利、文字/HUD 100% 原生 3.5K。
        - *(前置与现状提醒：需要同时装前置模组 **`Cloth Config API`**，Fabric 1.20.1 需加载器 `>= 0.19.2`。原版 `2.0.0-beta.1/beta.2` 在 Mac 原生驱动下会报错退回模糊拉伸，等上游合并 PR #128 发新版后即可直下；不想自己编译的普通玩家先用上面的路线 ① `GGTU`。)*
 
-### 第 3 步：Mac 选光影 10 秒排雷（不进游戏就知道能不能跑）
+### 第 3 步：Mac 选光影 3 秒排雷（不进游戏就知道能不能跑）
 
-苹果原生 OpenGL 4.1 不支持计算着色器（`.csh`）和 4.3+ 版本写法。下载光影 `.zip` 后，打开终端跑一行：
-```bash
-unzip -l 你的光影包.zip | grep -E '\.csh$'
-```
-只要搜出了 `.csh` 文件，在 Mac 原生驱动下几乎必报错黑屏。也可以直接跑本仓的只读体检脚本 `tools/shader_audit.py` 提前验货。
+苹果原生 OpenGL 4.1 不支持计算着色器（`.csh`）和 4.3+ 版本写法；而且有些光影里虽藏着 `.csh`，但作者已经写了 `MC_OS_MAC` 自动回退，光看文件列表容易误杀。直接看榜单或跑本仓的只读体检脚本最稳：
 
-- **实测稳跑的主力光影**：`Complementary Reimagined`（最稳首选）、`Complementary Unbound`（较吃显卡）、`MakeUp - UltraFast 9.6b`（轻快百帧）、`SuperDuperVanilla`（轻量）。
-- **国创 `Derivative` 光影（乌托邦自带）**：原版因写了 `#version 450` 在 Mac 必报错；不想装闭源驱动的话，可用本仓的 `tools/derivative_gl41.py` 一键生成兼容版本（已在 Iris / Oculus / Mekalus 三端实测全通，86–103 帧）。
+- **直接查现成榜** → [**《2026 Apple Silicon 热门光影红黑榜（Modrinth Top 30）》**](shader-compatibility-2026.md)（快照 `2026-12-25`，**20 绿灯 / 2 仅版本头 / 7 红灯 / 1 驱动崩溃**）：
+  - **实测稳跑的主力光影**：`Complementary Reimagined`（最稳首选）、`Complementary Unbound`（较吃显卡）、`Bliss`（默认关 LPV）、`MakeUp - UltraFast 9.6b`（轻快百帧）；另外老版曾报错的 **`Solas` 升到 `V3.10` 后官方已经修好 Mac 兼容**。
+  - **7 款默认绿灯但千万别手痒的开关**：`BSL`、`BSL Classic`、`Bliss`、`Mellow`、`Hysteria`、`I Like Vanilla`、`Bloop` 只有**关着“彩色方块光 / LPV / 体素洪泛光”**才是绿灯，一开就会触发 Compute 报错。
+  - **高危避雷**：`AstraLex V93.0` 会直接把苹果 CGL 编译器打成段错误（`SIGSEGV`），建议避开；`Photon`、`Rethinking Voxels`、`Visual Vibrance`、`Noble`、`Shrimple`、`FastPBR`、`Clarity` 在纯苹果 GL 4.1 下默认均为红灯硬伤。
+- **任意新光影 3 秒自查（不启动游戏、无需装 Xcode）**：
+  ```bash
+  python3 tools/mac_mc_doctor.py --shaders-only --cgl /path/to/你的光影包.zip
+  ```
+- **国创 `Derivative` 光影（乌托邦等国内大包自带）**：原版因写了 `#version 450` 在 Mac 必报错；不想装闭源驱动的话，可用本仓的 `tools/derivative_gl41.py` 对自备原包一键生成兼容版本（已在 Iris / Oculus / Mekalus 三端实测全通，86–103 帧）。
 
 ### 第 4 步：必改的 4 个整合包真卡顿 + 千万别白装的黑名单
 
 #### 先治这 4 个一针见血的真坑
-1. **Xaero 世界地图百毫秒大卡顿**：在地图设置或 `config/xaeroworldmap.txt` 里把 **`block_colors` 改成 `1`**。BMC4 实测把 >100 毫秒的卡顿从 **113 次直接清零到 0 次**！
+1. **Xaero 世界地图百毫秒大卡顿（跨版本通病）**：在地图设置或 `config/xaero/world-map/profiles/default.cfg` 里把 **`block_colors` 改成 `1`**（老版配置文件在 `config/xaeroworldmap.txt`，对应 `colours:1`；若整合包里还有 `defaultconfigs/` 同名文件也要同步改）。BMC4 实测把 >100 毫秒的卡顿从 **113 次直接清零到 0 次**！我们随机盲测 7 套跨 `1.20.1 / 1.21.1`（Fabric / Forge / NeoForge）热门新包，凡带 Xaero 的 **100% 默认都踩了这个雷**。
 2. **BMC4 开光影后台疯狂报错**：游戏里输入 `/flywheel backend off` 关掉 Flywheel 后端，解决 Mac 纹理单元不够用的报错。
 3. **《乌托邦》/《BMC4》长途飞图突然大瞬移**：这两个整合包自带的旧版 `Supplementaries 3.1.43` 有路牌同步加载区块卡死 Bug。升级到 **`Supplementaries 3.1.45+`** 后，JFR 实测路牌卡死直接归零。
    - *补充破案*：乌托邦升级后若开创造/鞘翅高速狂飞新图，偶尔还会有一次短瞬移——JFR 已抓到真凶，是 **`Repurposed Structures` / `Lithostitched` 生成超大建筑时撞上 `Tectonic` 复杂地形计算**（单块耗时 3–7 秒），**不是 Mac 特有 Bug**。正常走路骑马遇不到；爱狂飞新图的话，装个 `Chunky` 挂机提前把周围区块生好就彻底没了。
@@ -154,5 +162,9 @@ unzip -l 你的光影包.zip | grep -E '\.csh$'
 
 ## 附：怎么让 AI 帮你直接出专属方案？
 
-把同目录下的 [**`guide-v1-ai.md`**](guide-v1-ai.md) 上传或粘贴给你的 AI 助手，然后只发一句话：
-> “请严格按这份 Mac 实测指南，帮我配一份最稳的优化方案。我的电脑是【M? 芯片 / ? GB 内存 / 屏幕尺寸】，我玩的是【MC 版本 + 整合包名 + 加载器】，我的偏好是【要原生清晰度 / 要省电安静 / 不碰闭源插件】。”
+先用本仓体检器给你的实例打一份只读报告（可选，但准确率翻倍）：
+```bash
+python3 tools/mac_mc_doctor.py /path/to/你的实例或整合包 --cgl --md
+```
+然后把这份体检输出连同同目录下的 [**`guide-v1-ai.md`**](guide-v1-ai.md) 一起上传或粘贴给你的 AI 助手，只发一句话：
+> “请严格按这份 Mac 实测指南和我的体检报告，帮我配一份最稳的优化方案。我的电脑是【M? 芯片 / ? GB 内存 / 屏幕尺寸】，我玩的是【MC 版本 + 整合包名 + 加载器】，我的偏好是【要原生清晰度 / 要省电安静 / 不碰闭源插件】。”
