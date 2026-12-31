@@ -1,0 +1,30 @@
+{
+  "mods_sha256": {
+    "Jade-mc26.4-Fabric-26.4.3.jar": "866bc74aee52ea897a20a07a0579d71ad1a98f11fd53ea714b9dfb765d8c29cc",
+    "appleskin-fabric-mc26.4-3.0.10.jar": "373ad15b9a21b6961f637c825139f9e50b2726088b07f75b8a33450dcdfc737c",
+    "entityculling-fabric-1.12.3-mc26.4.jar": "ce40ab8cf4142025e9fcfcb37e3e1f1d6610173c9ad8a2fa12e9ca71467c09b4",
+    "fabric-api-0.169.5+26.4.1.jar": "298db612b8457dd1e872609da91cd64e5fe1085f6ebbd9cd48e2f99f24f1d6e1",
+    "ferritecore-9.0.0-fabric.jar": "213966c72ed967acc7392beb28a866fba301ff56b9976c2e7801c2db7de6bf22",
+    "jei-26.4-fabric-32.5.0.10.jar": "5c1c68ae2ca95670cc7435bc215e410235855f84f97541feb07b8f6413d7b647",
+    "lithium-fabric-0.27.1+mc26.4.jar": "bacc39d892276ee41d9936f1eb6b192a7c47bb430ff35eefa1cc6b05d270e927",
+    "mezz_config-26.4-fabric-0.7.4.jar": "0bb31ca4eae8c0b48c13a107f16b6c9022d5f50a8bbba769c97dfeee84aaa13d",
+    "pure-metal-1.3.0.jar": "b74a58a9fa5fb325579331ae16c27c8446f8a49556dbd806e7f949d33048cffa",
+    "sodium-fabric-0.9.4+mc26.4.jar": "bc0ba7ee823b83b141064d7cc6a6c4ad1c364675ca9004d0bfa39dcb3e1004ce",
+    "xaerominimap-fabric-26.4-26.6.4.jar": "8393dc6f49316a7c23c20240317a6300bbc862fa1810b1139aeecaa45710e585",
+    "xaeroworldmap-fabric-26.4-1.47.5.jar": "770eaaa46d997c56e6d6d1d0372940a89e7edf9550abfa0f8571213b491e9e58"
+  },
+  "options": {
+    "enableVsync": "false",
+    "preferredGraphicsBackend": "\"default\"",
+    "fullscreen": "true",
+    "maxFps": "120",
+    "improvedTransparency": "false",
+    "inactivityFpsLimit": "\"minimized\"",
+    "renderDistance": "12",
+    "simulationDistance": "12"
+  },
+  "puremetal": [
+    "shaders=medium",
+    "renderScale=100"
+  ]
+}
