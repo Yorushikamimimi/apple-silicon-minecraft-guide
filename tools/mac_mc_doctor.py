@@ -3,16 +3,21 @@ import argparse
 import ast
 from collections import Counter
 import ctypes as ct
+from datetime import datetime
 from functools import lru_cache
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import posixpath
 import re
+import stat
 import struct
 import subprocess
 import sys
+import time
+import warnings
 import zipfile
 
 SCOPE = "static_cgl_preflight_not_live_verified"
@@ -112,8 +117,10 @@ def jvm(report, cfg, src, add):
         if p.is_dir():
             p /= 'bin/java'
         arch = architecture(p) if p.is_file() else 'missing'
-        check('JavaPath', str(p)+' '+arch, '存在且为 ARM64 Mach-O',
-              {'arm64':'PASS', 'unknown':'WARN'}.get(arch, 'FAIL'))
+        legacy = target == 8 and arch == 'x86_64/Rosetta'
+        check('JavaPath', str(p)+' '+arch,
+              '1.12.2 旧版可使用 Rosetta 与 x86_64 Java 8，需核对整合包' if legacy else '存在且为 ARM64 Mach-O',
+              'INFO' if legacy else {'arm64':'PASS', 'unknown':'WARN'}.get(arch, 'FAIL'))
         release = p.resolve().parent.parent / 'release'
         if p.is_file() and release.is_file():
             version = fields(decode(read(release))).get('JAVA_VERSION', '')
@@ -131,8 +138,8 @@ def jvm(report, cfg, src, add):
     lo, hi = heap('minMemory','MinMemAlloc','s'), heap('maxMemory','MaxMemAlloc','x')
     if hi:
         upper = min(8192 if ram and ram <= 24 else 12288, ram*512 if ram else 12288)
-        check('Xms/Xmx MiB', [lo,hi], '大包建议等堆 8192 MiB，建议上限 %d MiB' % upper,
-              'WARN' if hi > upper or lo != hi or (report['jar_count'] >= 150 and hi < 6144) else 'PASS')
+        check('Xms/Xmx MiB', [lo,hi], '按包要求和交换压力复核，上限参考 %d MiB，不必强制等堆' % upper,
+              'WARN' if hi > upper or lo > hi or (report['jar_count'] >= 150 and hi < 6144) else 'PASS')
         if ram and ram <= 16 and 'AlwaysPreTouch' in opts:
             check('AlwaysPreTouch', True, '留意交换压力，必要时降 Xms 并去掉预触页', 'INFO')
     if target in (17,21):
@@ -241,8 +248,11 @@ def ecosystem(r, mods, add, incomplete):
     def hit(key, status, field, value, goal):
         add('B',status,mods[key][0],field,value,goal)
     if mc.startswith('26.'):
-        add('B','INFO','mods','渲染路线','Pure Metal' if 'puremetal' in mods else '未见 Pure Metal',
-            '核对原生 Metal 或官方 Vulkan 后端')
+        if {'puremetal','iris'} <= mods.keys():
+            add('B','WARN','mods','渲染路线','Pure Metal + Iris','两条光影路线分开试，用独立副本核对实际后端')
+        else:
+            add('B','INFO','mods','渲染路线','Pure Metal' if 'puremetal' in mods else '未见 Pure Metal',
+                '从当次启动记录核对实际图形后端')
         return
     groups = []
     if mc in ('1.20.1','1.21.1') and loader in ('fabric','forge','neoforge'):
@@ -280,7 +290,11 @@ def ecosystem(r, mods, add, incomplete):
         hit(key,'INFO' if key in ('create','ggtu','forgeggtu') else 'WARN',key,mods[key][1],goal)
 
 
-def configs(r, mods, get, add):
+GGTU_CONFIGS = ('resolutionscaler.json', 'ggtu.json', 'ggtu.json5', 'ggtu.toml')
+FSR_CONFIG = 'renderscale.json5'
+
+
+def configs(r, mods, get, add, scaler_configs):
     current = None
     modern = r['minecraft'].startswith('26.')
     fly = bool({'create','flywheel'} & mods.keys() and {'oculus','iris','mekalus'} & mods.keys())
@@ -291,13 +305,13 @@ def configs(r, mods, get, add):
         add('C','WARN' if wall else 'INFO','options.txt',k,v,
             '压测关垂直同步、限帧调至 260，避开 109.3 帧墙' if wall else
             {'renderDistance':'大包可从 8–12 区块试起','fullscreen':'核对实际渲染像素'}.get(k,'按需限帧'))
-    if modern:
-        return
     for folder in ('config','defaultconfigs'):
-        has_new_xaero = bool(get(folder+'/xaero/world-map/profiles/default.cfg'))
+        has_new_xaero = not modern and bool(get(folder+'/xaero/world-map/profiles/default.cfg'))
         for name in ('xaero/world-map/profiles/default.cfg','xaeroworldmap.txt','flywheel-client.toml','fml.toml',
-                     'renderscale.json5','resolutionscaler.json','ggtu.json','ggtu.json5','ggtu.toml',
+                     FSR_CONFIG,*GGTU_CONFIGS,
                      'iris.properties','oculus.properties'):
+            if modern and name not in (*GGTU_CONFIGS, FSR_CONFIG):
+                continue
             if name == 'xaeroworldmap.txt' and has_new_xaero:
                 continue
             src = folder+'/'+name
@@ -305,6 +319,13 @@ def configs(r, mods, get, add):
             if not raw_text:
                 continue
             data = parse_properties(raw_text) if name.endswith('.properties') else fields(raw_text)
+            if name in (*GGTU_CONFIGS, FSR_CONFIG):
+                parsed = scaler_fields(name, raw_text)
+                if folder == 'config':
+                    scaler_configs[name] = parsed
+                for k in ('fsr','forceBilinear','upscalingEnabled'):
+                    if k in data and type(parsed.get(k)) is not bool:
+                        data[k] = 'unknown'
             if not data:
                 continue
             def check(k, goal, ok, bad='WARN'):
@@ -320,17 +341,19 @@ def configs(r, mods, get, add):
                     add('C','INFO',src,'backend',data.get('backend'),'未确认冲突组合，不据配置残留判错')
             elif name=='fml.toml' and r['loader']=='forge' and r['jar_count']>=150:
                 add('C','INFO',src,'maxThreads',data.get('maxThreads'),'启动卡住时对照单线程排查')
-            elif name=='renderscale.json5':
+            elif name==FSR_CONFIG:
                 for k,goal in [('fsr','true'),('forceBilinear','false')]:
-                    check(k,goal,data.get(k)==goal)
+                    check(k,goal+'（配置项）',data.get(k)==goal)
                 try:
                     scale = float(data.get('irisScale',0))
                 except ValueError:
                     scale = 0
                 check('irisScale','0–1 之间，参考 0.74',0<scale<1)
-            elif name.startswith(('ggtu','resolutionscaler')):
+            elif name in GGTU_CONFIGS:
                 k = next((k for k in data if re.search('framegen|interpolation',k,re.I) and 'hud' not in k.lower()),'frameGenMode')
-                check(k,'OFF',data.get(k,'').lower() in ('off','false','0','disabled'))
+                add('C', 'PASS' if data.get(k,'').lower() in ('off','false','0','disabled') else 'WARN',
+                    src, 'frameGenMode', data.get(k), 'OFF')
+                check('upscalingEnabled','true（配置项）',data.get('upscalingEnabled')=='true','INFO')
                 if name=='resolutionscaler.json':
                     check('configVersion','1',data.get('configVersion')=='1')
             elif name.endswith('.properties') and folder=='config':
@@ -339,6 +362,182 @@ def configs(r, mods, get, add):
                     current = pack
                 add('C','INFO',src,'shaderPack',pack,'启用' if current and current==pack else '未启用')
     return current
+
+
+def scaler_fields(name, text):
+    """Read actual scalar types. A comment, nested value or quoted 'true' isn't an on switch."""
+    if name.endswith('.toml'):
+        try:
+            import tomllib
+            return tomllib.loads(text)
+        except ImportError:  # Python < 3.11: only simple top-level boolean assignments.
+            return {k: v == 'true' for k,v in re.findall(
+                r'(?m)^\s*(upscalingEnabled)\s*=\s*(true|false)\s*(?:#.*)?$', text.split('[')[0])}
+        except ValueError:
+            return {}
+    if name.endswith('.json5'):
+        # Only the subset used by the mod. Leave unrecognised syntax unconfirmed.
+        text = re.sub(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/',
+                      lambda m: m[0] if m[0].startswith('"') else ' ', text, flags=re.S)
+        text = re.sub(r'([,{]\s*)(\w+)\s*:', r'\1"\2":', text)
+        text = re.sub(r',\s*}', '}', text)
+    try:
+        data = json.loads(text)
+        return data if isinstance(data,dict) else {}
+    except ValueError:
+        return {}
+
+
+class LogError(ValueError):
+    """Fixed user-facing messages without input data."""
+
+
+def read_log(path):
+    p = safe(Path(path).expanduser())
+    limit = 8 << 20
+    if p.suffix.lower() != '.log' or not stat.S_ISREG(p.lstat().st_mode):
+        raise LogError('请指定普通 .log 文件，不接受符号链接或压缩包')
+    # Don't follow a substituted symlink or block on a FIFO between check and open.
+    with os.fdopen(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise LogError('日志必须是普通独立文件')
+        data = stream.read(limit + 1)
+        if len(data) > limit:
+            raise LogError('日志超过 8 MiB，未截断判断')
+        if info.st_size != len(data) or os.fstat(stream.fileno()).st_mtime_ns != info.st_mtime_ns:
+            raise LogError('日志在读取时发生变化，请稍后再试')
+    if b'\0' in data:
+        raise LogError('日志必须是 UTF-8 文本')
+    return data.decode('utf-8-sig'), info.st_mtime_ns
+
+
+LOG_PREFIX = re.compile(r'^(?:\[[^\]\n]{1,200}\]\s*){1,4}:?\s*')
+SESSION = re.compile(r'^(?:ModLauncher running|Loading Minecraft |Setting user:|Starting Minecraft|'
+                     r'Reloading ResourceManager:|Using shaderpack:|Disabling shaders|Failed to compile shader)', re.I)
+WORLD_TARGET = re.compile(r'TemporalUpscaler: world target ([1-9]\d{0,4}x[1-9]\d{0,4}) \(scale=(\d+(?:\.\d+)?)\)')
+STAGE = re.compile(r'(?:TemporalUpscaler: )?собран проход (\w+)\b', re.I)
+LOG_TIME = re.compile(r'^\[(\d{4}-\d{2}-\d{2}|\d{3,4}月\d{4})[ T](\d\d:\d\d:\d\d)')
+
+
+def stale_line(raw,now):
+    """Copying yesterday's log can refresh mtime. Check explicit Forge/ISO dates when present."""
+    stamp = LOG_TIME.match(raw)
+    if not stamp:
+        return False  # Fabric time-only logs still rely on the file timestamp.
+    fmt = '%d%m月%Y' if '月' in stamp[1] else '%Y-%m-%d'
+    try:
+        dt = datetime.strptime(stamp[1]+' '+stamp[2],fmt+' %H:%M:%S')
+        return not 0 <= now - dt.timestamp() <= 86400
+    except ValueError:
+        return True
+
+
+def last_load(text,now):
+    """Don't combine successes from different launches, resource reloads or render targets."""
+    passes = set()
+    target = fp = None
+    failed = blit = stale = False
+    for raw in text.splitlines():
+        if '[CHAT]' in raw or '[Not Secure]' in raw:
+            continue
+        line = LOG_PREFIX.sub('', raw.strip(), count=1)
+        if SESSION.match(line):
+            target = fp = None
+            failed = blit = stale = False
+            passes.clear()
+            continue
+        if 'standard blit' in line.lower():
+            blit = True
+            stale |= stale_line(raw,now)
+        precision = re.fullmatch(r'FSR1: using (FP32|FP16)', line)
+        if precision:
+            fp = precision[1]
+            stale |= stale_line(raw,now)
+        if line.startswith('TemporalUpscaler: world target'):
+            target = WORLD_TARGET.fullmatch(line)
+            stale |= stale_line(raw,now)
+            passes.clear()
+        stage = STAGE.match(line)
+        if target and stage:
+            passes.add(stage[1].lower())
+            stale |= stale_line(raw,now)
+        if 'сбой на пути кадра' in line.lower():
+            failed = True
+            stale |= stale_line(raw,now)
+    return fp, blit, target, passes, failed, stale
+
+
+def upscaling(config, root, mods, log):
+    """Only emit fixed labels. No log excerpt, filenames or unvalidated values."""
+    ggtu = [config[n] for n in GGTU_CONFIGS if n in config]
+    g = ggtu[0] if len(ggtu) == 1 else {}
+    f = config.get(FSR_CONFIG, {})
+    def result(value):
+        setting = 'enabled' if value is True else 'disabled' if value is False else 'unknown'
+        return dict(setting=setting, runtime='unknown', evidence=[], reason='未指定 --log，未读取运行日志')
+    rows = dict(ggtu=result(g.get('upscalingEnabled')), fsr1=result(f.get('fsr')))
+    if log is None:
+        return rows
+    location = Path(log).expanduser().parent
+    if location.name == 'logs' and location.resolve() != (root/'logs').resolve():
+        for row in rows.values():
+            row['reason'] = '日志目录与实例不符，未读取'
+        return rows
+    text, timestamp = read_log(log)
+    now = time.time_ns()
+    fp, blit, target, passes, failed, stale = last_load(text,now/10**9)
+    for name, row in rows.items():
+        is_ggtu = name == 'ggtu'
+        files = [root/'config'/n for n in config if (n in GGTU_CONFIGS) == is_ggtu]
+        ids = ('forgeggtu','ggtu','neoggtu','resolutionscaler') if is_ggtu else ('renderscale',)
+        jars = [root/mods[key][0] for key in ids if key in mods]
+        if stale or not 0 <= now-timestamp <= 86400 * 10**9 or any(p.stat().st_mtime_ns > timestamp for p in files+jars):
+            row.update(runtime='stale', reason='日志早于配置或模组、超过 24 小时或时间异常，请重测')
+            continue
+        if is_ggtu:
+            if failed:
+                row.update(runtime='failed', evidence=['frame_path_error'], reason='GGTU 报告帧路径故障')
+                continue
+            if target and 0 < float(target[2]) < 1:
+                row['evidence'].append('world_target_below_native')
+            stages = {'denoise','measu','mcas'}
+            row['evidence'].extend(sorted(stages & passes))
+            ready = len(row['evidence']) == 4 and not passes.intersection({'taau','accumulate'})
+        else:
+            if fp:
+                row['evidence'].append(fp)
+            if blit:
+                row['evidence'].append('standard_blit')
+                row.update(runtime='fallback', reason='本轮出现普通缩放回退，不能认定 FSR1 生效')
+                continue
+            ready = bool(fp)
+        if row['setting'] == 'disabled':
+            row['reason'] = '配置已关闭，日志不能证明当前开启'
+        elif row['setting'] == 'unknown':
+            row['reason'] = '配置缺失、无法解析或存在多份，无法确认开关'
+        elif not ready:
+            row['reason'] = ('末轮缺少缩小的世界目标或完整 CLASSIC 三个通道，其他路径未核验'
+                             if is_ggtu else '末轮未见 FSR1 FP32 或 FP16 记录')
+        elif is_ggtu and (g.get('upscaleMode') != 'CLASSIC' or ('resolutionscaler.json' in config and
+                         (type(g.get('configVersion')) is not int or g.get('configVersion') != 1))):
+            row['reason'] = '仅核验 CLASSIC，需确认模式和配置版本'
+        elif is_ggtu and g.get('preset') == 'CUSTOM' and (
+                type(g.get('customRenderScale')) not in (float,int) or
+                abs(g['customRenderScale'] - float(target[2])) > 1e-5):
+            row['reason'] = '自定义比例缺失或与日志中的渲染比例不符'
+        elif not is_ggtu and f.get('forceBilinear') is not False:
+            row['reason'] = '需确认 forceBilinear 已关闭'
+        elif not is_ggtu and any(type(f.get(k)) not in (int,float) or not 0 < f[k] < 1
+                                 for k in ('scale','irisScale')):
+            row['reason'] = '渲染比例缺失、未缩小或无效，无法确认超分'
+        elif not jars:
+            row['reason'] = '未在实例中识别对应模组，不能确认日志归属'
+        elif target and fp:
+            row['reason'] = '两条超分路径同时有记录，无法确认最终采用哪条'
+        else:
+            row.update(runtime='matched', reason='所给日志末轮符合生效条件，未验证逐帧输出或画质')
+    return rows
 
 
 # Shader pack preprocessing. Only numeric expressions are interpreted, never source code.
@@ -731,7 +930,7 @@ def version_info(doc):
     return m[0] if m else '',loader,lv
 
 
-def instance(p,ram,cgl,z=None):
+def instance(p,ram,cgl,z=None,log=None):
     root = p
     launcher, cfg, src = '裸实例', {}, ''
     mc = loader = lv = ''
@@ -741,7 +940,7 @@ def instance(p,ram,cgl,z=None):
         if not str(path).startswith('/'):
             path = str(p)+'!/'+path if z else str(root/path)
         r['findings'].append(dict(module=module,level=level,path=str(path),key=key,
-                                  current=value,target=target,evidence='docs/guide-v1-ai.md'))
+                                  current=value,target=target,evidence='guide-v1-ai'))
     def local(name):
         f = root/name
         return decode(read(f)) if f.is_file() else ''
@@ -828,7 +1027,9 @@ def instance(p,ram,cgl,z=None):
              java_target=java_target(mc,loader),jar_count=len(files),mod_ids=sorted(mods))
     jvm(r,cfg,src,add)
     ecosystem(r,mods,add,incomplete)
-    current = configs(r,mods,get,add)
+    scaler_configs = {}
+    current = configs(r,mods,get,add,scaler_configs)
+    r['upscaling'] = upscaling(scaler_configs,root,mods,log)
     r['active_shader'] = current
     if current and not z and Path(current).name==current and current not in ('.','..'):
         pack = root/'shaderpacks'/current
@@ -843,24 +1044,104 @@ def instance(p,ram,cgl,z=None):
     return r
 
 
-def inspect_path(p,ram=None,cgl=False,only=False):
+def _inspect(p,ram,cgl,only,log):
     p = safe(Path(p).expanduser().absolute())
     if not p.exists():
         raise FileNotFoundError(str(p))
+    if log is not None and (only or not p.is_dir()):
+        raise LogError('--log 仅可搭配一个解包后的实例目录')
     if only:
         return dict(path=str(p),findings=[],shaders=[shader(f,cgl) for f in targets(p)])
     if p.is_file() and p.name!='instance-game-settings.json':
         with zipfile.ZipFile(p) as z:
             return instance(p,ram,cgl,z)
-    return instance(p,ram,cgl)
+    return instance(p,ram,cgl,log=log)
+
+
+def version(value):
+    return value if isinstance(value,str) and re.fullmatch(r'[0-9]{1,3}(?:\.[0-9]{1,3}){1,2}',value) else None
+
+
+def share_current(key,value):
+    # Only values generated by this script or validated against a bounded domain.
+    if key in ('缺少优化候选','GC','渲染路线','JVM','metadata','projectID','RenderScale #version 410'):
+        return value
+    if value is None or type(value) is bool:
+        return value
+    if key == 'JavaPath':
+        return value.rsplit(' ',1)[-1]  # architecture() or 'missing'
+    if key == 'Xms/Xmx MiB' and all(0 <= v <= 1048576 for v in value):
+        return value
+    if key in ('JAVA_VERSION','Fabric Loader','Supplementaries','forgeggtu','ggtu','slipstream',
+               'gla','recurrentcomplex','tectonic','create'):
+        return version(value) or '未确认'
+    if key == 'shaderPack':
+        return '已选' if value else '未选'
+    if key in ('maxFps','maxThreads','renderDistance','block_colors','colours','configVersion'):
+        if re.fullmatch(r'[0-9]{1,3}',str(value)):
+            return value
+    if key == 'irisScale' and re.fullmatch(r'[01](?:\.[0-9]{1,9})?',str(value)):
+        return round(float(value),4)
+    if value in ('true','false','CUSTOM','custom','AUTO','OFF','disabled','0','2X','3X',
+                 'flywheel:off','flywheel:instancing','DEFAULT'):
+        return value
+    return '已隐藏'
+
+
+def share_report(raw,index):
+    """Project into a shareable schema. Never copy arbitrary keys, paths, compiler errors or source text."""
+    out = dict(path='对象 %d'%index, findings=[], shaders=[], privacy='redacted')
+    if 'launcher' in raw:
+        loader = raw['loader']
+        out.update(launcher=raw['launcher'], minecraft=version(raw['minecraft']) or 'unknown',
+                   loader=loader if loader in ('forge','neoforge','fabric','cleanroom','quilt') else 'unknown',
+                   loader_version=version(raw['loader_version']), java_target=raw['java_target'],
+                   ram_gb=raw['ram_gb'], jar_count=raw['jar_count'], active_shader=bool(raw['active_shader']),
+                   upscaling=raw['upscaling'])
+        if 'unresolved' in raw:
+            out['unresolved_count'] = len(raw['unresolved'])
+    for item in raw['findings']:
+        # module/level/key/target are controlled by the checks, never by filenames or user-defined keys.
+        row = {k:item[k] for k in ('module','level','key','target')}
+        source = {'A':'启动器','B':'模组','C':'设置','D':'光影'}[row['module']]
+        if row['module'] == 'C':
+            parent = Path(item['path']).parent
+            if 'defaultconfigs' in parent.parts[-5:]:
+                source = '默认模板'
+        row.update(path=source,current=share_current(row['key'],item['current']))
+        out['findings'].append(row)
+    for i,s in enumerate(raw['shaders'],1):
+        why = {'A':'未见硬依赖','B':'需核对 GLSL 版本','C':'有不兼容的图形功能依赖',
+               'U':'无法完成预筛，详情仅本机查看'}[s['grade']]
+        row = dict(name='光影 %d'%i,grade=s['grade'],evidence_scope=SCOPE,reasons=[why],
+                   enabled_count=len(s.get('enabled',[])), disabled_count=len(s.get('disabled',[])))
+        if 'cgl' in s:
+            row['cgl'] = ('一对编译链接通过' if s['cgl'].endswith('编译链接通过（仅此对）')
+                          else '版本超限，未送编译' if s['cgl']=='版本超限，未送编译' else '抽测未通过')
+        out['shaders'].append(row)
+    return out
+
+
+def inspect_path(p,ram=None,cgl=False,only=False,*,local=False,log=None,index=1):
+    raw = _inspect(p,ram,cgl,only,log)
+    return raw if local else share_report(raw,index)
 
 
 def human(r,md):
     print(('# ' if md else '')+'Mac MC 只读体检 · '+r['path'])
+    print('已隐藏路径、文件名及自由文本' if r.get('privacy') else '本机详情含隐私，请勿分享')
     if 'launcher' in r:
         print('%s · MC %s · %s %s · Java 建议 %s · 内存 %s GB · %d 个本地/清单 JAR' %
               (r['launcher'],r['minecraft'],r['loader'],r['loader_version'] or '?',
                r['java_target'] or '待核',r['ram_gb'] or '?',r['jar_count']))
+        print(('\n## ' if md else '\n')+'超分检查（配置通过不代表运行生效）')
+        for key,label in [('ggtu','GGTU'), ('fsr1','FSR1')]:
+            row = r['upscaling'][key]
+            setting = {'enabled':'已开','disabled':'已关闭','unknown':'未知'}[row['setting']]
+            runtime = {'matched':'符合生效条件','fallback':'回退','failed':'故障',
+                       'unknown':'未知','stale':'过期或时间异常'}[row['runtime']]
+            print('- %s · 配置%s · 运行%s · %s · %s' % (
+                label, setting, runtime, ' + '.join(row['evidence']) or '无可用证据', row['reason']))
     for level,title in [('FAIL','红灯必查'),('WARN','黄灯建议'),('PASS','绿灯通过'),('INFO','参考信息')]:
         rows = [f for f in r['findings'] if f['level']==level]
         if rows:
@@ -872,14 +1153,23 @@ def human(r,md):
         if md:
             print('|光影|等级|依据|\n|---|---|---|')
         for s in r['shaders']:
-            why = '，'.join(s['reasons'][:3]) or '已扫描 %d 个启用入口，未见硬依赖'%len(s['enabled'])
+            why = '，'.join(s['reasons'][:3]) or '已扫描 %d 个启用入口，未见硬依赖'%len(s.get('enabled',[]))
             why += ' '+s.get('cgl','')
             print(('|{}|{}|{}|' if md else '{} [{}] {}').format(s['name'],s['grade'],why.replace('\n',' ')))
 
 
+class PrivateParser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse normally echoes unrecognised options and invalid values, including paths.
+        self.exit(2,'参数无效，请用 --help 查看用法\n')
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = PrivateParser(description=__doc__, allow_abbrev=False, prog='mac_mc_doctor.py')
     parser.add_argument('paths',nargs='+',help='实例、整合包或光影路径')
+    parser.add_argument('--local',action='store_true',help='保留本机路径、文件名和配置详情，请勿分享')
+    parser.add_argument('--log',action='append',metavar='PATH',
+                        help='仅指定一个实例的完整 UTF-8 .log 文件（上限 8 MiB，24 小时内），默认不读日志')
     parser.add_argument('--shaders-only',action='store_true',help='仅扫描光影目录或 ZIP')
     parser.add_argument('--cgl',action='store_true',help='每包另启子进程抽测一对图形入口')
     parser.add_argument('--ram-gb',type=int,help='物理内存覆盖值')
@@ -888,12 +1178,26 @@ def main():
     fmt.add_argument('--json',action='store_true')
     args = parser.parse_args()
     if args.ram_gb is not None and args.ram_gb<=0:
-        parser.error('物理内存必须为正')
+        parser.exit(2,'物理内存必须为正\n')
+    if args.log is not None and (args.shaders_only or len(args.paths) != 1 or len(args.log) != 1):
+        parser.exit(2,'--log 仅可搭配一个解包后的实例目录\n')
+    log = args.log[0] if args.log else None
     ram = args.ram_gb or ram_size()
     try:
-        results = [inspect_path(p,ram,args.cgl,args.shaders_only) for p in args.paths]
-    except ERRORS as exc:
-        parser.error(str(exc))
+        with warnings.catch_warnings():
+            if not args.local:
+                warnings.simplefilter('ignore')
+            results = [inspect_path(p,ram,args.cgl,args.shaders_only,local=args.local,log=log,index=i)
+                       for i,p in enumerate(args.paths,1)]
+    except LogError as exc:
+        parser.exit(2,str(exc)+'\n')
+    except Exception as exc:  # A traceback or arbitrary third-party parse error can expose local paths.
+        message = '无法读取或解析输入，请检查路径、权限和文件格式'
+        if isinstance(exc, FileNotFoundError):
+            message = '未找到指定的实例或文件'
+        if args.local:
+            message += ' · '+str(exc)
+        parser.exit(2,message+'\n')
     if args.json:
         print(json.dumps(results[0] if len(results)==1 else results,ensure_ascii=False,indent=2))
     else:

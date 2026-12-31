@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="364" viewBox="0 0 1080 364" role="img" aria-labelledby="title desc">
+  <title id="title">BMC4 45 分钟长测，按圈比较平均帧率</title>
+  <desc id="desc">FSR 1 80% 全程平均 81.37 FPS，超过 50 毫秒 8 帧。GGTU 85% 全程平均 72.31 FPS，超过 50 毫秒 3 帧。各一轮，首圈探索，第 2 到 6 圈重复飞行。</desc>
+  <rect width="1080" height="364" rx="22" fill="#f3f8f6"/>
+  <g font-family="system-ui, PingFang SC, sans-serif" fill="#16352e">
+    <text x="38" y="48" font-weight="700" font-size="27">BMC4 · 45 分钟长测 · 每圈平均 FPS</text>
+    <text x="1040" y="47" text-anchor="end" font-size="19" fill="#485f5b">M5 Pro · 48 GB · 3456 × 2234 · MacBook Medium</text>
+    <rect x="32" y="74" width="1016" height="224" rx="14" fill="white"/>
+    <path d="M708 96V274" stroke="#dae5e2"/>
+    <g font-size="16" fill="#536762" text-anchor="end">
+      <path d="M119 248H668" stroke="#dce8e5"/><text x="96" y="253">70</text>
+      <path d="M119 203H668" stroke="#dce8e5"/><text x="96" y="208">75</text>
+      <path d="M119 158H668" stroke="#dce8e5"/><text x="96" y="163">80</text>
+      <path d="M119 113H668" stroke="#dce8e5"/><text x="96" y="118">85</text>
+    </g>
+    <g font-size="16" text-anchor="middle" fill="#536762">
+      <text x="124" y="277">第 1 圈</text>
+      <text x="231" y="277">第 2 圈</text>
+      <text x="338" y="277">第 3 圈</text>
+      <text x="445" y="277">第 4 圈</text>
+      <text x="552" y="277">第 5 圈</text>
+      <text x="659" y="277">第 6 圈</text>
+    </g>
+    <g fill="#007451">
+      <polyline fill="none" stroke="#007451" stroke-width="4" stroke-linejoin="round" points="124,151.07 231,143.87 338,145.22 445,146.21 552,145.13 659,142.43"/>
+      <circle cx="124" cy="151.07" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="231" cy="143.87" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="338" cy="145.22" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="445" cy="146.21" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="552" cy="145.13" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="659" cy="142.43" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="743" cy="107" r="6"/>
+      <text x="760" y="114" font-size="20" font-weight="600">FSR 1 80%</text>
+      <text x="1020" y="114" text-anchor="end" font-size="22" font-weight="700">81.37 FPS</text>
+      <text x="760" y="147" fill="#405c54" font-size="17">超过 50 毫秒</text>
+      <text x="1020" y="147" fill="#405c54" font-size="18" text-anchor="end">8 帧</text>
+    </g>
+    <g fill="#4662a5">
+      <polyline fill="none" stroke="#4662a5" stroke-width="4" stroke-linejoin="round" points="124,233.06 231,225.14 338,225.05 445,226.04 552,226.49 659,227.12"/>
+      <circle cx="124" cy="233.06" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="231" cy="225.14" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="338" cy="225.05" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="445" cy="226.04" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="552" cy="226.49" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="659" cy="227.12" r="6" stroke="#fff" stroke-width="2"/>
+      <circle cx="743" cy="207" r="6"/>
+      <text x="760" y="214" font-size="20" font-weight="600">GGTU 85%</text>
+      <text x="1020" y="214" text-anchor="end" font-size="22" font-weight="700">72.31 FPS</text>
+      <text x="760" y="247" fill="#405c54" font-size="17">超过 50 毫秒</text>
+      <text x="1020" y="247" fill="#405c54" font-size="18" text-anchor="end">3 帧</text>
+    </g>
+    <text x="38" y="339" font-size="18" fill="#415d54">每档各一轮 · 首圈探索新地形，随后原路复飞 · 两轮受内存交换干扰的记录已排除</text>
+  </g>
+</svg>
